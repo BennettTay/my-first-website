@@ -1,0 +1,154 @@
+const PAGE = "07 · Member 5 · Authentication & Access";
+const ink = "#17283A", muted = "#526679", line = "#D7E0E8", blue = "#245783";
+function paint(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [{type:"SOLID", color:{r:(n>>16)/255,g:((n>>8)&255)/255,b:(n&255)/255}}];
+}
+function box(parent, name, x, y, w, h, color, border = false) {
+  const node = figma.createFrame();
+  parent.appendChild(node);
+  Object.assign(node, {name, x, y, fills:paint(color), cornerRadius:8});
+  node.resize(w,h);
+  if (border) node.strokes = paint(line);
+  return node;
+}
+function label(parent, value, x, y, w, size = 15, bold = false, color = ink) {
+  const node = figma.createText();
+  parent.appendChild(node);
+  node.fontName = {family:"Inter",style:bold?"Semi Bold":"Regular"};
+  Object.assign(node,{name:value,characters:value,fontSize:size,x,y,fills:paint(color)});
+  node.resize(w, node.height);
+  node.textAutoResize = "HEIGHT";
+  return node;
+}
+const menus = ["Overview","Purchase orders","Delivery orders","Verification","Progress claims","User access"];
+const names = ["Sign in","Sign-in error","User access","Create account","Edit role & projects","Deactivate account","Account deactivated","Access denied","Session expired","Account created","Changes saved"];
+async function build(page, mobile) {
+  const width = mobile ? 390 : 1440, height = mobile ? 860 : 900;
+  const frames = [], actions = [];
+  const link = (node, i) => actions.push([node,i]);
+  names.forEach((name,i)=>{
+    const f = box(page, "AC-"+String(i+1).padStart(2,"0")+" · "+name+" · "+(mobile?"Mobile":"Desktop"),
+      i%3* (width+48)+(mobile?4560:0), Math.floor(i/3)*(height+72),width,height,"#F3F6F9");
+    f.cornerRadius = 0;
+    frames.push(f);
+  });
+  function button(parent, caption, x,y,w,destination, primary=true){
+    const node = box(parent,caption,x,y,w,44,primary?blue:"#FFFFFF",!primary);
+    label(node,caption,12,12,w-24,15,true,primary?"#FFFFFF":blue);
+    link(node,destination);
+  }
+  function field(parent,title,value,x,y,w){
+    label(parent,title,x,y,w,14,true);
+    const node=box(parent,title+" field",x,y+23,w,44,"#FFFFFF",true);
+    label(node,value,12,12,w-24,15,false,muted);
+  }
+  function shell(f, admin = true){
+    const header=box(f,"Header",0,0,width,64,"#FFFFFF");
+    label(header,"ConstructFlow",mobile?20:28,19,190,20,true);
+    button(header,"Sign out",width-112,10,96,0,false);
+    if(!mobile){
+      const side=box(f,"Module navigation",0,64,232,height-64,"#E8EFF5");
+      menus.forEach((m,j)=>{
+        if(j===5 && admin) button(side,m,16,24+j*50,200,2);
+        else if(j!==5) label(side,m,28,37+j*50,176,15,false,muted);
+      });
+    }
+  }
+  function auth(i,title,description,error){
+    const x=mobile?20:500,w=mobile?350:440;
+    label(frames[i],"ConstructFlow",x,96,w,24,true);
+    const card=box(frames[i],title,x,152,w,480,"#FFFFFF",true);
+    label(card,title,24,28,w-48,28,true);
+    label(card,description,24,72,w-48,15,false,muted);
+    if(error) label(card,"Email or password is incorrect, or sign-in is unavailable.",24,116,w-48,14,true,"#9C302D");
+    field(card,"Work email","admin@example.test",24,176,w-48);
+    field(card,"Password","••••••••••••",24,260,w-48);
+    button(card,error?"Try again":"Sign in",24,354,w-48,2);
+    if(!error) button(card,"Preview sign-in error",24,412,w-48,1,false);
+  }
+  auth(0,"Staff sign in","Sign in with your work account.",false);
+  auth(1,"Staff sign in","Sign in with your work account.",true);
+  const x=mobile?20:268, w=mobile?350:1136, pad=mobile?16:24;
+  function top(i,title,detail){
+    const f=frames[i];
+    shell(f,i!==7);
+    label(f,title,x,100,w,mobile?27:32,true);
+    label(f,detail,x,150,w,15,false,muted);
+    return f;
+  }
+  function list(i, message, inactive){
+    const f=top(i,"User access","Manage staff accounts, roles and assigned projects.");
+    if(message) label(f,message,x,189,w,15,true,"#21614F");
+    button(f,"Create account",x,228,170,3);
+    const a=box(f,"Staff accounts",x,296,w,320,"#FFFFFF",true);
+    label(a,"Staff accounts",pad,20,w-2*pad,18,true);
+    label(a,i===9?"Jamie Lim":"Alex Tan",pad,66,w-2*pad,17,true);
+    label(a,i===9?"jamie.lim@example.test":"alex.tan@example.test",pad,93,w-2*pad,14,false,muted);
+    label(a,"Role: "+(i===10?"Verification reviewer":"Delivery staff")+"   •   "+(inactive?"Inactive":"Active"),pad,119,w-2*pad,14,true);
+    label(a,i===10?"Projects: North Site, East Site":"Projects: North Site",pad,146,w-2*pad,14,false,muted);
+    if(i!==9) button(a,"Edit access",pad,192,135,4,false);
+    if(!inactive && i!==9) button(a,"Deactivate",pad+146,192,125,5,false);
+  }
+  list(2,"",false); list(6,"Account deactivated. Access has been revoked.",true);
+  list(9,"Account created.",false); list(10,"Role and project access updated.",false);
+  function form(i, editing){
+    const f=top(i,editing?"Edit role & projects":"Create staff account",
+      editing?"Alex Tan · alex.tan@example.test":"Set up an account for an internal staff member.");
+    const cw=mobile?w:640, inner=cw-2*pad;
+    const a=box(f,"Account form",x,210,cw,520,"#FFFFFF",true);
+    if(!editing){
+      field(a,"Full name","Jamie Lim",pad,22,inner);
+      field(a,"Work email","jamie.lim@example.test",pad,103,inner);
+      field(a,"Initial password","••••••••••••",pad,184,inner);
+    }else{
+      label(a,"Account status: Active",pad,22,inner,15,true);
+    }
+    const y=editing?95:264;
+    field(a,"Role",editing?"Verification reviewer":"Delivery staff",pad,y,inner);
+    field(a,"Assigned projects",editing?"North Site, East Site":"North Site",pad,y+81,inner);
+    button(a,editing?"Save changes":"Create account",pad,y+165,150,editing?10:9);
+    button(a,"Cancel",pad+162,y+165,105,2,false);
+  }
+  form(3,false); form(4,true);
+  const inactive=top(5,"Deactivate account","Review the impact before confirming.");
+  const modal=box(inactive,"Deactivate Alex Tan",x,217,mobile?w:600,300,"#FFFFFF",true);
+  label(modal,"Deactivate Alex Tan?",pad,24,w>600?552:w-32,22,true);
+  label(modal,"Alex will lose access, including any active sessions. Existing project records will retain their account attribution.",pad,71,mobile?w-32:552);
+  button(modal,"Deactivate",pad,183,136,6);
+  button(modal,"Cancel",pad+147,183,104,2,false);
+  const denied=top(7,"Access denied","Your account cannot open this area.");
+  label(denied,"Ask your administrator to check your role and assigned projects.",x,204,w);
+  button(denied,"Back to sign in",x,261,170,0,false);
+  const expired=frames[8];
+  const ex=mobile?20:500, ew=mobile?350:440;
+  label(expired,"Session expired",ex,196,ew,28,true);
+  label(expired,"Sign in again to continue. Unsaved changes may need to be re-entered.",ex,250,ew);
+  button(expired,"Sign in again",ex,320,170,0);
+  for(const [node,index] of actions){
+    await node.setReactionsAsync([{trigger:{type:"ON_CLICK"},actions:[{
+      type:"NODE",destinationId:frames[index].id,navigation:"NAVIGATE",
+      transition:null,preserveScrollPosition:false
+    }]}]);
+  }
+  return frames;
+}
+async function main(){
+  const existing=figma.root.children.find(p=>p.name===PAGE);
+  if(existing){await figma.setCurrentPageAsync(existing);figma.closePlugin("Member 5 page already exists.");return;}
+  await Promise.all(["Regular","Semi Bold"].map(style=>figma.loadFontAsync({family:"Inter",style})));
+  const page=figma.createPage();
+  page.name=PAGE;
+  await figma.setCurrentPageAsync(page);
+  let desktop, mobile;
+  try {
+    desktop=await build(page,false);
+    mobile=await build(page,true);
+  } catch (error) {
+    page.remove();
+    throw error;
+  }
+  figma.viewport.scrollAndZoomIntoView([desktop[0],desktop[1],desktop[2]]);
+  figma.closePlugin("Created "+(desktop.length+mobile.length)+" editable Member 5 frames.");
+}
+main().catch(error=>figma.closePlugin("Builder stopped: "+error.message));

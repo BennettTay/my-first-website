@@ -1,0 +1,66 @@
+const routes = {
+  "01": {"Sign in":"03", "Preview sign-in error":"02"},
+  "02": {"Try again":"03"},
+  "03": {"Create account":"04", "Edit access":"05", "Deactivate":"06"},
+  "04": {"Create account":"10", "Cancel":"03"},
+  "05": {"Save changes":"11", "Cancel":"03"},
+  "06": {"Deactivate":"07", "Cancel":"03"},
+  "07": {"Create account":"04", "Edit access":"05"},
+  "08": {"Back to sign in":"01"},
+  "09": {"Sign in again":"01"},
+  "10": {"Create account":"04"},
+  "11": {"Create account":"04", "Edit access":"05", "Deactivate":"06"}
+};
+
+async function repair() {
+  const page = figma.currentPage;
+  const sets = {Desktop:new Map(), Mobile:new Map()};
+  for (const frame of page.children) {
+    const match = /^AC-(\d{2}) · .+ · (Desktop|Mobile)$/.exec(frame.name);
+    if (frame.type !== "FRAME" || !match) continue;
+    const [, code, device] = match;
+    if (!routes[code]) continue;
+    if (sets[device].has(code)) {
+      throw new Error("Duplicate AC-"+code+" "+device+" frames. Run on the original Member 5 page.");
+    }
+    sets[device].set(code,frame);
+  }
+  if (!sets.Desktop.has("03") && !sets.Mobile.has("03")) {
+    throw new Error("Open the Member 5 Authentication & Access page first.");
+  }
+
+  const plan = [];
+  for (const frames of Object.values(sets)) {
+    if (!frames.size) continue;
+    for (const [code,frame] of frames) {
+      const links = Object.assign({"Sign out":"01", "User access":"03"},routes[code]);
+      for (const button of frame.findAll(n=>n.type==="FRAME" && links[n.name])) {
+        const destination = frames.get(links[button.name]);
+        if (!destination) throw new Error("Missing AC-"+links[button.name]+" for "+frame.name+". Run on the original Member 5 page.");
+        plan.push([button,destination]);
+      }
+    }
+    const list = frames.get("03");
+    if (list && !plan.some(([button])=>button.name==="Create account" && button.parent===list)) {
+      throw new Error("Create account button could not be located in "+list.name+".");
+    }
+  }
+  const start = sets.Desktop.get("03") || sets.Mobile.get("03");
+  for (const [button,destination] of plan) {
+    const others = button.reactions.filter(reaction=>reaction.trigger?.type!=="ON_CLICK");
+    await button.setReactionsAsync([...others,{
+      trigger:{type:"ON_CLICK"},
+      actions:[{type:"NODE",destinationId:destination.id,navigation:"NAVIGATE",transition:null,preserveScrollPosition:false}]
+    }]);
+    const saved = button.reactions.find(r=>r.trigger?.type==="ON_CLICK");
+    if ((saved?.actions?.[0] || saved?.action)?.destinationId!==destination.id) {
+      throw new Error("Figma did not retain the link for "+button.name+".");
+    }
+  }
+  const name = "Member 5 · Account management";
+  page.flowStartingPoints = [...page.flowStartingPoints.filter(flow=>flow.name!==name && flow.nodeId!==start.id),{name,nodeId:start.id}];
+  page.selection = [start];
+  figma.viewport.scrollAndZoomIntoView([start]);
+  figma.closePlugin("Verified "+plan.length+" links. Present Member 5 · Account management.");
+}
+repair().catch(error=>figma.closePlugin("Member 5 repair: "+error.message));
